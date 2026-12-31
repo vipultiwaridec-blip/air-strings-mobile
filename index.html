@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Air Strings Mobile</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+  body {
+    font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
+    background: #0b0e1a; color: #f4f1e8; overflow: hidden;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #stage { position: fixed; inset: 0; overflow: hidden; background:
+    radial-gradient(120% 90% at 50% 0%, #232a52 0%, #12162e 55%, #0b0e1a 100%); }
+  #cam {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1);
+    opacity: 0; transition: opacity .45s ease; filter: brightness(.82) saturate(1.05);
+  }
+  #cam.on { opacity: 1; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  /* upar status */
+  #topbar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
+    pointer-events: none;
+  }
+  #status {
+    flex: 1 1 auto; min-width: 0;
+    background: rgba(10,12,26,.72); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 999px; padding: 9px 14px; font-size: 14.5px; font-weight: 650;
+    line-height: 1.3; backdrop-filter: blur(8px);
+    display: flex; align-items: center; gap: 9px;
+  }
+  #dot { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #8b93b8; }
+  #dot.searching { background: #f2b33d; animation: pulse 1s infinite alternate; }
+  #dot.ready { background: #3ddc84; }
+  #dot.hand { background: #37d5f2; }
+  @keyframes pulse { from { transform: scale(.75); opacity:.6 } to { transform: scale(1.15); opacity:1 } }
+  #count {
+    flex: 0 0 auto; background: rgba(10,12,26,.72); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 999px; padding: 9px 13px; font-size: 14px; font-weight: 700; backdrop-filter: blur(8px);
+  }
+  #soundBtn {
+    flex: 0 0 auto; pointer-events: auto; min-height: 42px; border-radius: 999px;
+    padding: 8px 13px; font-size: 13.5px; background: rgba(10,12,26,.72);
+  }
+  #retryBtn {
+    position: absolute; left: 50%; transform: translateX(-50%); z-index: 7;
+    top: calc(72px + env(safe-area-inset-top, 0px));
+    min-height: 52px; border-radius: 999px; padding: 10px 20px; font-size: 15.5px;
+    background: linear-gradient(160deg, #ffb03a, #f2781d); color: #2a1503; border-color: transparent;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45); width: max-content; max-width: calc(100vw - 28px);
+  }
+  #retryBtn.hidden { display: none; }
+
+  /* neeche bade buttons */
+  #controls {
+    position: absolute; left: 0; right: 0; z-index: 6;
+    bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    padding: 0 12px; display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 9px;
+  }
+  button {
+    font: inherit; cursor: pointer; border: 0; border-radius: 18px;
+    min-height: 58px; padding: 10px 6px; font-size: 15.5px; font-weight: 800; line-height: 1.15;
+    color: #f4f1e8; background: rgba(24,29,56,.88); border: 1px solid rgba(255,255,255,.18);
+    backdrop-filter: blur(8px); touch-action: manipulation;
+  }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .55; }
+  #camBtn { background: linear-gradient(160deg, #ffb03a, #f2781d); color: #2a1503; border-color: transparent; font-size: 16.5px; }
+  #camBtn.live { background: rgba(24,29,56,.88); color: #f4f1e8; border-color: rgba(255,255,255,.18); }
+  #delBtn.armed { background: #d63a4e; border-color: transparent; color: #fff; }
+  @media (max-width: 420px) {
+    #controls { grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 7px; padding: 0 9px; }
+    button { font-size: 14px; min-height: 56px; border-radius: 16px; }
+    #camBtn { font-size: 15px; }
+    #status { font-size: 13.5px; padding: 8px 12px; }
+  }
+
+  /* chhota guide — hamesha dikhta hai */
+  #guide {
+    position: absolute; left: 50%; transform: translateX(-50%); z-index: 5;
+    bottom: calc(82px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: max-content; max-width: calc(100vw - 24px); text-align: center;
+    background: rgba(10,12,26,.66); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 999px; padding: 7px 14px; font-size: 12.5px; font-weight: 650;
+    line-height: 1.4; color: #e8ebfb; backdrop-filter: blur(8px); pointer-events: none;
+  }
+  #guide b { color: #ffc65c; }
+  @media (max-width: 420px) { #guide { font-size: 11.5px; padding: 6px 11px; } }
+
+  #toast {
+    position: absolute; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 7;
+    bottom: calc(142px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: max-content; max-width: calc(100vw - 28px); text-align: center;
+    background: rgba(8,10,22,.92); border: 1px solid rgba(255,210,120,.45); color: #ffe9bd;
+    border-radius: 16px; padding: 11px 16px; font-size: 15px; font-weight: 650; line-height: 1.35;
+    opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* welcome / help card */
+  .overlay {
+    position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
+    padding: calc(70px + env(safe-area-inset-top, 0px)) 16px calc(92px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: rgba(6,8,18,.45);
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 430px; max-height: 100%; overflow-y: auto;
+    background: rgba(16,20,42,.94); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 26px; padding: 24px 22px 20px; backdrop-filter: blur(12px);
+    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .card h1 { margin: 0 0 8px; font-size: 27px; line-height: 1.15; letter-spacing: -.01em; }
+  .card h1 .glow { color: #ffc65c; }
+  .card p { margin: 0 0 14px; font-size: 15.5px; line-height: 1.5; color: #d8dcf2; }
+  .card ol { margin: 0 0 18px; padding-left: 22px; font-size: 15.5px; line-height: 1.55; color: #e8ebfb; }
+  .card ol li { margin-bottom: 5px; }
+  .card ol b, .card p b { color: #ffc65c; }
+  .bigbtn {
+    display: block; width: 100%; min-height: 64px; font-size: 18px; border-radius: 20px;
+    background: linear-gradient(160deg, #ffb03a, #f2781d); color: #2a1503; border: 0; margin-bottom: 10px;
+  }
+  .ghostbtn { display: block; width: 100%; min-height: 56px; font-size: 16px; border-radius: 20px; }
+  .fine { font-size: 13px; color: #9aa3c7; margin: 12px 2px 0; line-height: 1.45; }
+  /* mobile par card compact — Camera button bina scroll kiye poora dikhe */
+  @media (max-width: 480px) {
+    .overlay { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+    .card { padding: 16px 18px 12px; border-radius: 22px; }
+    .card h1 { font-size: 23px; margin-bottom: 5px; }
+    .card p { font-size: 14px; line-height: 1.38; margin-bottom: 8px; }
+    .card ol { font-size: 14px; line-height: 1.38; margin-bottom: 11px; }
+    .card ol li { margin-bottom: 2px; }
+    .bigbtn { min-height: 54px; font-size: 17px; margin-bottom: 8px; }
+    .ghostbtn { min-height: 48px; font-size: 15px; }
+    .fine { font-size: 12px; margin-top: 9px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay muted playsinline webkit-playsinline></video>
+  <canvas id="cv"></canvas>
+
+  <div id="topbar">
+    <div id="status"><span id="dot"></span><span id="statusText">Taiyaar hai — Camera on karo dabao</span></div>
+    <button id="soundBtn" type="button" aria-label="Awaaz test karo">🔊 Test</button>
+    <div id="count">0 taar</div>
+  </div>
+
+  <div id="guide">Thumb + ungli milao = <b>pin point</b> · Gap badhao = <b>string badi</b> · Ruko = <b>fix</b> · Hari ring wali ek ungli string ke paas le jao = <b>bajegi</b></div>
+
+  <button id="retryBtn" type="button" class="hidden">Haath tracking phir try karo</button>
+
+  <div id="toast" role="status"></div>
+
+  <div class="overlay" id="welcome">
+    <div class="card">
+      <h1>Hawa mein <span class="glow">taar</span> bajao</h1>
+      <p>String <b>sirf tumhare pinch se</b> banegi — haath aise hi ghumane se kuch nahi banega.</p>
+      <ol>
+        <li><b>Camera on karo</b> dabao, popup aaye to <b>Allow</b> dabana</li>
+        <li><b>Thumb + index ungli milao</b> aur thodi der milaye rakho — wahin <b>pin point</b> ban jayega</li>
+        <li>Ab thumb aur ungli ka <b>gap badhao</b> — jitna gap, utni badi string. <b>Gap zyada = gehra sur, kam = uncha sur</b></li>
+        <li>Gap set karke <b>ruko ya poora khol do</b> — string wahin fix ho jayegi</li>
+        <li>Phir <b>ek ungli</b> (hari ring wali) string ke <b>paas ya paar</b> le jao — taar bajega. Haddi-line dikhe = tracking chal raha hai</li>
+        <li>Awaaz na aaye to upar <b>🔊 Test</b> dabao aur phone ka volume badhao</li>
+      </ol>
+      <button class="bigbtn" id="startBtn">📷&nbsp; Camera on karo</button>
+      <button class="ghostbtn" id="noCamBtn">Bina camera khelo (touch se)</button>
+      <p class="fine">Camera sirf tumhare phone par chalta hai — video kahin bheja ya save nahi hota.</p>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="camHelp">
+    <div class="card">
+      <h1>Camera nahi khula</h1>
+      <p id="camHelpMsg">Permission nahi mili.</p>
+      <ol>
+        <li>Popup aaye to <b>Allow</b> dabao — Block mat dabana</li>
+        <li>Phone <b>Settings → Apps → Chrome</b> (ya ye app) <b>→ Permissions → Camera → Allow</b></li>
+        <li>Camera kisi aur app mein khula ho to wo band kar do</li>
+        <li>Wapas aake <b>Phir try karo</b> dabao</li>
+      </ol>
+      <button class="bigbtn" id="camRetryBtn">📷&nbsp; Phir try karo</button>
+      <button class="ghostbtn" id="camHelpNoCamBtn">Bina camera khelo (touch se)</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="camBtn">📷 Camera on karo</button>
+    <button id="presetBtn">Taiyaar strings</button>
+    <button id="delBtn">Hatao</button>
+    <button id="clearBtn">Saaf karo</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- basic helpers ---------- */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  var stage = document.getElementById('stage');
+  var video = document.getElementById('cam');
+  var canvas = document.getElementById('cv');
+  var ctx = canvas.getContext('2d');
+  var statusText = document.getElementById('statusText');
+  var dot = document.getElementById('dot');
+  var countEl = document.getElementById('count');
+  var toastEl = document.getElementById('toast');
+  var welcome = document.getElementById('welcome');
+  var camHelp = document.getElementById('camHelp');
+  var camHelpMsg = document.getElementById('camHelpMsg');
+  var camBtn = document.getElementById('camBtn');
+  var delBtn = document.getElementById('delBtn');
+
+  var W = 0, H = 0, DPR = 1;
+  function sizeCanvas() {
+    var r = stage.getBoundingClientRect();
+    W = Math.max(1, r.width); H = Math.max(1, r.height);
+    DPR = clamp(window.devicePixelRatio || 1, 1, 2);
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', sizeCanvas);
+  window.addEventListener('orientationchange', function () { setTimeout(sizeCanvas, 250); });
+  sizeCanvas();
+
+  /* ---------- toast + status ---------- */
+  var toastTimer = 0;
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 3400);
+  }
+  function setStatus(kind, msg) {
+    dot.className = kind || '';
+    if (msg) statusText.textContent = msg;
+  }
+
+  /* ---------- audio: Karplus-Strong taar ki awaaz ---------- */
+  var AC = null, master = null;
+  function ensureAudio() {
+    if (!AC) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      AC = new Ctx();
+      var comp = AC.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 6;
+      master = AC.createGain(); master.gain.value = 1.0;
+      master.connect(comp); comp.connect(AC.destination);
+    }
+    if (AC.state === 'suspended') {
+      var rp = AC.resume();
+      if (rp && rp.catch) rp.catch(function () {});
+    }
+  }
+  document.addEventListener('pointerdown', ensureAudio, { passive: true });
+  document.addEventListener('touchstart', ensureAudio, { passive: true });
+
+  var pluckCache = {};   /* sur ka buffer ek baar banao, phir wahi bajao — phone slow nahi hoga */
+  function pluckBuffer(freq) {
+    var key = Math.round(freq);
+    if (pluckCache[key]) return pluckCache[key];
+    var sr = AC.sampleRate;
+    var dur = 2.2, len = Math.floor(sr * dur);
+    var buf = AC.createBuffer(1, len, sr);
+    var out = buf.getChannelData(0);
+    var N = Math.max(2, Math.round(sr / freq));
+    var ring = new Float32Array(N);
+    var i, prev = 0;
+    for (i = 0; i < N; i++) {           /* noise burst, halka smooth */
+      var w = Math.random() * 2 - 1;
+      ring[i] = 0.55 * w + 0.45 * prev; prev = ring[i];
+    }
+    var idx = 0, damp = freq < 220 ? 0.9965 : 0.9945;
+    for (i = 0; i < len; i++) {
+      var cur = ring[idx];
+      var nxt = ring[(idx + 1) % N];
+      out[i] = cur;
+      ring[idx] = damp * 0.5 * (cur + nxt);
+      idx = (idx + 1) % N;
+    }
+    pluckCache[key] = buf;
+    return buf;
+  }
+  function pluckSound(freq, velocity) {
+    ensureAudio();
+    if (!AC) return;
+    var src = AC.createBufferSource(); src.buffer = pluckBuffer(freq);
+    var g = AC.createGain();
+    g.gain.value = clamp(velocity, 0.3, 1) * 0.95;
+    src.connect(g); g.connect(master);
+    /* context so raha ho to pehle jagao, phir bajao — awaaz ghumegi nahi */
+    if (AC.state === 'suspended') {
+      var rp = AC.resume();
+      if (rp && rp.then) rp.then(function () { try { src.start(); } catch (e) {} },
+                                  function () { try { src.start(); } catch (e) {} });
+      else src.start();
+    } else {
+      src.start();
+    }
+  }
+  document.getElementById('soundBtn').addEventListener('click', function () {
+    ensureAudio();
+    pluckSound(261.63, 0.95);
+    setTimeout(function () { pluckSound(392.0, 0.85); }, 260);
+    toast('Awaaz ON hai ✓ — ye sur suna to sab theek hai. Na suna ho to phone ka volume badhao', 4200);
+  });
+
+  /* ---------- sur: lambai -> note (Sa Re Ga Pa Dha scale) ---------- */
+  var SCALE = [0, 2, 4, 7, 9];                 /* pentatonic semitones */
+  var NOTE_NAMES = ['Sa', 'Re', 'Ga', 'Pa', 'Dha'];
+  var BASE_FREQ = 130.81;                      /* C3 = Sa */
+  function noteForLength(lenNorm) {
+    /* lenNorm = lambai / chhoti side. 0.14 -> uncha, 1.05 -> gehra */
+    var t = clamp((lenNorm - 0.14) / (1.05 - 0.14), 0, 1);
+    var semis = (1 - t) * 36;                  /* 3 octave range */
+    var step = Math.round(semis / 2.4);        /* scale steps */
+    var oct = Math.floor(step / 5), deg = step % 5;
+    var semi = oct * 12 + SCALE[deg];
+    return {
+      freq: BASE_FREQ * Math.pow(2, semi / 12),
+      name: NOTE_NAMES[deg] + (oct > 0 ? ' ' + (oct + 1) : ''),
+      t: t
+    };
+  }
+  var STRING_COLORS = ['#37d5f2', '#3ddc84', '#ffc65c', '#ff8a5c', '#ff5c8a', '#b78cff', '#5c8aff'];
+  function colorFor(t) {
+    var i = clamp(Math.floor(t * STRING_COLORS.length), 0, STRING_COLORS.length - 1);
+    return STRING_COLORS[STRING_COLORS.length - 1 - i];
+  }
+
+  /* ---------- strings (normalized coords 0..1) ---------- */
+  var strings = [], nextId = 1;
+  function addString(ax, ay, bx, by) {
+    var s = { id: nextId++, ax: ax, ay: ay, bx: bx, by: by,
+              vibAmp: 0, vibAt: 0, lastPluck: 0, born: performance.now(), handGraceUntil: 0 };
+    strings.push(s); updateCount();
+    return s;
+  }
+  function removeString(s) {
+    var i = strings.indexOf(s);
+    if (i >= 0) strings.splice(i, 1);
+    updateCount();
+  }
+  function updateCount() { countEl.textContent = strings.length + ' taar'; }
+  function px(s) { return { a: { x: s.ax * W, y: s.ay * H }, b: { x: s.bx * W, y: s.by * H } }; }
+  function lenNormOf(s) {
+    var p = px(s);
+    return dist(p.a, p.b) / Math.max(1, Math.min(W, H));
+  }
+  function noteOf(s) { return noteForLength(lenNormOf(s)); }
+
+  function presetStrings() {
+    strings = [];
+    var n = 6, top = 0.19;
+    for (var i = 0; i < n; i++) {
+      var x = 0.14 + (0.72 * i) / (n - 1);
+      var len = 0.42 - i * 0.052;              /* pehli lambi (gehra), aakhri chhoti (uncha) */
+      addString(x, top, x, top + len);
+    }
+    updateCount();
+  }
+  /* shuru mein screen khaali — string sirf pinch se banegi.
+     Taiyaar strings chahiye to neeche wala button dabao. */
+
+  function pluck(s, velocity, now) {
+    if (now - s.lastPluck < 150) return;
+    s.lastPluck = now;
+    s.vibAmp = 8 + clamp(velocity, 0, 1) * 14;
+    s.vibAt = now;
+    pluckSound(noteOf(s).freq, velocity);
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  }
+
+  /* ---------- geometry ---------- */
+  function distToSegment(p, a, b) {
+    var vx = b.x - a.x, vy = b.y - a.y;
+    var wx = p.x - a.x, wy = p.y - a.y;
+    var c1 = vx * wx + vy * wy;
+    var c2 = vx * vx + vy * vy;
+    var t = c2 > 0 ? clamp(c1 / c2, 0, 1) : 0;
+    var q = { x: a.x + t * vx, y: a.y + t * vy };
+    return { d: dist(p, q), t: t, q: q };
+  }
+  function segmentsCross(p1, p2, p3, p4) {
+    function orient(a, b, c) {
+      var v = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      return v > 0 ? 1 : (v < 0 ? -1 : 0);
+    }
+    var o1 = orient(p1, p2, p3), o2 = orient(p1, p2, p4);
+    var o3 = orient(p3, p4, p1), o4 = orient(p3, p4, p2);
+    return o1 !== o2 && o3 !== o4;
+  }
+  function nearestEnd(p, radius, exceptHand) {
+    var best = null;
+    strings.forEach(function (s) {
+      var q = px(s);
+      [['a', q.a], ['b', q.b]].forEach(function (e) {
+        var d = dist(p, e[1]);
+        if (d <= radius && (!best || d < best.d)) best = { s: s, end: e[0], d: d };
+      });
+    });
+    return best;
+  }
+  function nearestString(p, radius) {
+    var best = null;
+    strings.forEach(function (s) {
+      var q = px(s), r = distToSegment(p, q.a, q.b);
+      if (r.d <= radius && (!best || r.d < best.d)) best = { s: s, d: r.d, t: r.t };
+    });
+    return best;
+  }
+  function trashZoneY() { return H - 118; }    /* controls ke just upar wala hissa */
+  function inTrash(p) { return p.y > trashZoneY(); }
+
+  /* ---------- mode ---------- */
+  var deleteMode = false;
+  delBtn.addEventListener('click', function () {
+    ensureAudio();
+    deleteMode = !deleteMode;
+    delBtn.classList.toggle('armed', deleteMode);
+    delBtn.textContent = deleteMode ? 'Hatao ON' : 'Hatao';
+    toast(deleteMode
+      ? 'Hatao mode ON — jis string ko hatana hai us par pinch ya tap karo'
+      : 'Hatao mode band — ab strings banao aur bajao', 3600);
+    refreshStatus();
+  });
+  document.getElementById('presetBtn').addEventListener('click', function () {
+    ensureAudio(); presetStrings();
+    toast('Taiyaar strings lag gayi — ek ungli paar le jaake bajao', 3000);
+  });
+  document.getElementById('clearBtn').addEventListener('click', function () {
+    ensureAudio(); strings = []; updateCount();
+    toast('Sab saaf — thumb + ungli mila ke pin banao, phir gap badhao', 3400);
+  });
+
+  /* ---------- ungli se bajana ---------- */
+  var fingerPrev = {};    /* key -> last pos */
+  var fingerContact = {}; /* 'haath:stringId' -> ungli string par hai */
+  /* touch / mouse: paar le jaane par bajao */
+  function fingerCrossPluck(key, pos, now, speedScale) {
+    var prev = fingerPrev[key];
+    fingerPrev[key] = pos;
+    if (!prev) return;
+    var moved = dist(prev, pos);
+    if (moved < 4 || moved > Math.min(W, H) * 0.6) return;
+    for (var i = 0; i < strings.length; i++) {
+      var s = strings[i], q = px(s);
+      if (segmentsCross(prev, pos, q.a, q.b)) {
+        pluck(s, clamp(moved / (speedScale || 46), 0.25, 1), now);
+      }
+    }
+  }
+  function segSegDist(p1, p2, p3, p4) {
+    if (segmentsCross(p1, p2, p3, p4)) return 0;
+    return Math.min(
+      distToSegment(p1, p3, p4).d, distToSegment(p2, p3, p4).d,
+      distToSegment(p3, p1, p2).d, distToSegment(p4, p1, p2).d);
+  }
+  /* haath ki EK ungli (index): string ke PAAS aaye ya paar kar jaye, turant baje.
+     Radius bada rakha hai taaki tracking ke halke lag/jitter par bhi baj jaye.
+     Ungli string par ruki rahe to baar-baar nahi bajegi; paar karke wapas
+     aane (strum) par phir bajegi. */
+  function handFingerPluck(h, pos, now) {
+    var key = 'hand' + h + 'i';
+    var prev = fingerPrev[key];
+    fingerPrev[key] = pos;
+    var speed = prev ? dist(prev, pos) : 0;
+    var saneMove = prev && speed < Math.min(W, H) * 0.65;
+    strings.slice().forEach(function (s) {
+      var ck = h + ':' + s.id;
+      var q = px(s);
+      var r = distToSegment(pos, q.a, q.b);
+      var crossed = !!(saneMove && speed >= 3 && segmentsCross(prev, pos, q.a, q.b));
+      var sweptNear = !!(saneMove && segSegDist(prev, pos, q.a, q.b) < 30);
+      var near = r.d < 36 || sweptNear;
+      if (now <= (s.handGraceUntil || 0)) { if (near) fingerContact[ck] = true; return; }
+      if (crossed && now - s.lastPluck > 300) {
+        pluck(s, clamp(speed / 40, 0.6, 1), now);       /* paar kiya = pakka baja */
+        fingerContact[ck] = true;
+      } else if (near && !fingerContact[ck]) {
+        pluck(s, clamp(speed / 40, 0.55, 1), now);      /* paas aayi = baja */
+        fingerContact[ck] = true;
+      } else if (r.d > 60) {
+        fingerContact[ck] = false;                      /* door gayi, agli baar taiyaar */
+      }
+    });
+  }
+
+  /* ---------- touch / mouse ---------- */
+  var touch = null;   /* {mode:'draw'|'end'|'body'|'strum', ...} */
+  function evPos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    ensureAudio();
+    if (touch) return;
+    canvas.setPointerCapture(e.pointerId);
+    var p = evPos(e), now = performance.now();
+    if (deleteMode) {
+      var hit = nearestString(p, 44) || (function () {
+        var en = nearestEnd(p, 52); return en ? { s: en.s } : null;
+      })();
+      if (hit) { removeString(hit.s); toast('String hat gayi', 1600); }
+      else toast('String ke upar tap karo, tabhi hategi', 2200);
+      touch = { mode: 'none', id: e.pointerId };
+      return;
+    }
+    var end = nearestEnd(p, 52);
+    if (end) {
+      touch = { mode: 'end', id: e.pointerId, s: end.s, end: end.end, lastNote: noteOf(end.s).name };
+      pluck(end.s, 0.35, now);
+      return;
+    }
+    var body = nearestString(p, 30);
+    if (body) {
+      /* string par ungli rakhi: ghaseeto to bajegi, neeche le jaake chhodo to hategi */
+      touch = { mode: 'body', id: e.pointerId, s: body.s, start: p, moved: false,
+                orig: { ax: body.s.ax, ay: body.s.ay, bx: body.s.bx, by: body.s.by } };
+      pluck(body.s, 0.55, now);
+      return;
+    }
+    /* camera ON hai to screen chhoone se string NAHI banegi —
+       string sirf thumb+ungli pinch se banti hai. Touch-draw sirf bina-camera mode mein. */
+    if (typeof cameraOn !== 'undefined' && cameraOn) {
+      touch = { mode: 'none', id: e.pointerId };
+      return;
+    }
+    touch = { mode: 'draw', id: e.pointerId, a: p, b: p };
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = evPos(e), now = performance.now();
+    if (!touch) {   /* mouse hover se bhi bajao */
+      if (e.pointerType === 'mouse') fingerCrossPluck('mouse', p, now, 40);
+      return;
+    }
+    if (e.pointerId !== touch.id) return;
+    if (touch.mode === 'draw') { touch.b = p; }
+    else if (touch.mode === 'end') {
+      var s = touch.s;
+      if (touch.end === 'a') { s.ax = clamp(p.x / W, 0, 1); s.ay = clamp(p.y / H, 0, 1); }
+      else { s.bx = clamp(p.x / W, 0, 1); s.by = clamp(p.y / H, 0, 1); }
+      var n = noteOf(s);
+      if (n.name !== touch.lastNote) { touch.lastNote = n.name; pluck(s, 0.4, now); }
+    } else if (touch.mode === 'body') {
+      var dx = (p.x - touch.start.x) / W, dy = (p.y - touch.start.y) / H;
+      if (Math.abs(p.x - touch.start.x) + Math.abs(p.y - touch.start.y) > 14) touch.moved = true;
+      if (touch.moved) {
+        var o = touch.orig, bs = touch.s;
+        bs.ax = clamp(o.ax + dx, 0, 1); bs.ay = clamp(o.ay + dy, 0, 1);
+        bs.bx = clamp(o.bx + dx, 0, 1); bs.by = clamp(o.by + dy, 0, 1);
+        touch.cur = p;
+      }
+      fingerCrossPluck('touch', p, now, 40);
+    }
+  });
+  function endTouch(e, cancelled) {
+    if (!touch || e.pointerId !== touch.id) return;
+    var p = evPos(e), now = performance.now();
+    if (!cancelled) {
+      if (touch.mode === 'draw') {
+        var len = dist(touch.a, touch.b);
+        if (len > 44) {
+          var s = addString(touch.a.x / W, touch.a.y / H, touch.b.x / W, touch.b.y / H);
+          pluck(s, 0.8, now);
+          toast('String fix ho gayi — ' + noteOf(s).name + ' sur. Ungli paar le jaake bajao', 2800);
+        } else {
+          toast('Thoda lamba kheecho, phir chhodo — tab string banegi', 2600);
+        }
+      } else if (touch.mode === 'body' && touch.moved && inTrash(p)) {
+        removeString(touch.s);
+        toast('String hat gayi', 1800);
+      } else if (touch.mode === 'end') {
+        pluck(touch.s, 0.7, now);
+        toast('Sur set — ' + noteOf(touch.s).name, 2000);
+      }
+    }
+    touch = null;
+    delete fingerPrev.touch;
+  }
+  canvas.addEventListener('pointerup', function (e) { endTouch(e, false); });
+  canvas.addEventListener('pointercancel', function (e) { endTouch(e, true); });
+
+  /* ---------- camera (SABSE PEHLE, tracking ka wait bilkul nahi) ---------- */
+  var stream = null, cameraOn = false, cameraStarting = false;
+  var trackingReady = false, lastHandAt = 0;
+
+  function refreshStatus() {
+    if (deleteMode) { setStatus(cameraOn ? 'hand' : '', 'Hatao mode ON — jis string ko hatana hai, us par thumb+ungli milao'); return; }
+    if (!cameraOn) { setStatus('', 'Touch se kheecho — ya Camera on karo dabao'); return; }
+    if (typeof trackingFailed !== 'undefined' && trackingFailed) {
+      setStatus('', '📷 Camera ON hai, par haath tracking load nahi hua — internet check karke neeche wala button dabao');
+      return;
+    }
+    if (!trackingReady) { setStatus('searching', '📷 Camera ON hai — ⏳ haath tracking load ho raha hai...'); return; }
+    var hs = (typeof handState !== 'undefined' && handState) ? handState : [];
+    for (var i = 0; i < hs.length; i++) {
+      if (hs[i].mode === 'stretch') {
+        setStatus('hand', (hs[i].gap || 0) < 56
+          ? '📌 Pin point ban gaya ✓ — ab thumb-ungli ka gap badhao, string badi hogi'
+          : 'String ban rahi hai — gap set karke ruko, fix ho jayegi');
+        return;
+      }
+    }
+    for (var j = 0; j < hs.length; j++) {
+      if (hs[j].mode === 'candidate') {
+        setStatus('hand', '✋ Haath mil gaya ✓ — thumb + ungli milaye rakho, pin point ban raha hai...');
+        return;
+      }
+    }
+    if (performance.now() - lastHandAt < 1000) {
+      setStatus('hand', strings.length
+        ? '✋ Haath mil gaya ✓ — hari ring wali ek ungli string ke paas le jao = bajegi'
+        : '✋ Haath mil gaya ✓ — thumb + ungli milao, pin point banega');
+    } else {
+      setStatus('ready', '📷 Camera ON · Tracking taiyaar ✓ — ✋ haath dhoondh rahi hoon, haath roshni mein camera ke saamne lao');
+    }
+  }
+
+  function showCamHelp(msg) {
+    camHelpMsg.textContent = msg;
+    welcome.classList.add('hidden');
+    camHelp.classList.remove('hidden');
+    setStatus('', 'Camera band hai — touch se bhi khel sakte ho');
+  }
+  function camErrorMessage(err) {
+    var name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+      return 'Camera ki permission nahi mili — ya to Block dab gaya, ya pehle se Block hai. Neeche wale steps se Allow karke phir try karo.';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+      return 'Is phone par camera mila hi nahi. Ek baar phone restart karke phir try karo.';
+    if (name === 'NotReadableError' || name === 'TrackStartError')
+      return 'Camera kisi aur app mein busy hai (WhatsApp, Instagram, Meet waghera). Wo app band karke phir try karo.';
+    if (name === 'SecurityError')
+      return 'Browser is page ko camera de hi nahi raha. Page ko Chrome mein kholo aur Allow dabao.';
+    return 'Camera nahi khula' + (name ? ' (' + name + ')' : '') + '. Neeche wale steps ek-ek karke check karo, phir try karo.';
+  }
+
+  function startCamera() {
+    if (cameraOn || cameraStarting) return;
+    camHelp.classList.add('hidden');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamHelp(window.isSecureContext === false
+        ? 'Ye page secure (https) tareeke se nahi khula, isliye browser camera dega hi nahi. Sahi link Chrome mein kholo.'
+        : 'Is browser mein camera kholne ki suvidha hi nahi mili. Page ko Chrome mein khol ke try karo.');
+      return;
+    }
+    cameraStarting = true;
+    camBtn.disabled = true;
+    camBtn.textContent = 'Camera khul raha hai...';
+    setStatus('searching', 'Camera khul raha hai — popup aaye to Allow dabana');
+
+    /* PEHLA kaam: seedha camera maango, click ke andar hi.
+       Saari shartein "ideal" hain; atke to bilkul saada video:true. */
+    var tries = [
+      { video: { facingMode: { ideal: 'user' }, width: { ideal: 540 },
+                 height: { ideal: 960 }, frameRate: { ideal: 24, max: 30 } }, audio: false },
+      { video: { facingMode: { ideal: 'user' } }, audio: false },
+      { video: true, audio: false }
+    ];
+    var i = 0;
+    function attempt() {
+      return navigator.mediaDevices.getUserMedia(tries[i]).catch(function (err) {
+        var name = err && err.name;
+        var retryable = name === 'OverconstrainedError' || name === 'NotReadableError' ||
+                        name === 'TrackStartError' || name === 'AbortError';
+        if (retryable && i < tries.length - 1) { i++; return attempt(); }
+        throw err;
+      });
+    }
+    var camPromise = attempt();
+    ensureAudio();   /* camera maangne ke BAAD, taaki permission popup na atke */
+
+    camPromise.then(function (s) {
+      stream = s;
+      video.muted = true;
+      video.srcObject = s;
+      var pp = video.play();
+      if (pp && pp.catch) pp.catch(function () {});
+      cameraStarting = false;
+      cameraOn = true;
+      video.classList.add('on');
+      welcome.classList.add('hidden');
+      camHelp.classList.add('hidden');
+      camBtn.disabled = false;
+      camBtn.textContent = 'Camera band karo';
+      camBtn.classList.add('live');
+      trackingReady = false; trackingFailed = false; fallbackTried = false;
+      sendErrors = 0; trackingStartedAt = performance.now();
+      handToastShown = false; readyToastShown = false;
+      document.getElementById('retryBtn').classList.add('hidden');
+      refreshStatus();
+      toast('📷 Camera khul gaya! Ab haath tracking load ho raha hai — upar status dekho', 4800);
+      /* tracking AB peeche load hoga — camera uska wait nahi karta */
+      loadTracking();
+    }).catch(function (err) {
+      cameraStarting = false;
+      camBtn.disabled = false;
+      camBtn.textContent = '📷 Camera on karo';
+      showCamHelp(camErrorMessage(err));
+    });
+  }
+
+  function stopCamera() {
+    cameraOn = false; trackingReady = false; trackingFailed = false;
+    document.getElementById('retryBtn').classList.add('hidden');
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    video.classList.remove('on'); video.srcObject = null;
+    targetHands = []; displayHands = [];
+    handState = [newHandState(), newHandState()];
+    camBtn.textContent = '📷 Camera on karo';
+    camBtn.classList.remove('live');
+    refreshStatus();
+    toast('Camera band — touch se kheecho ya phir Camera on karo', 3000);
+  }
+  camBtn.addEventListener('click', function () { cameraOn ? stopCamera() : startCamera(); });
+  document.getElementById('startBtn').addEventListener('click', startCamera);
+  document.getElementById('camRetryBtn').addEventListener('click', startCamera);
+  function playWithoutCamera() {
+    ensureAudio();
+    welcome.classList.add('hidden');
+    camHelp.classList.add('hidden');
+    refreshStatus();
+    toast('Touch mode — ungli ghaseet ke kheecho, chhodo, string banegi. String chhoo ke bajao', 4600);
+  }
+  document.getElementById('noCamBtn').addEventListener('click', playWithoutCamera);
+  document.getElementById('camHelpNoCamBtn').addEventListener('click', playWithoutCamera);
+
+  /* ---------- hand tracking (MediaPipe, peeche load) ---------- */
+  var HANDS_CDNS = [
+    'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+    'https://unpkg.com/@mediapipe/hands@0.4.1675469240/'
+  ];
+  var hands = null, handsBase = HANDS_CDNS[0], handsLoading = false;
+  var targetHands = [], displayHands = [];
+  var sending = false, sendStartedAt = 0, lastSendAt = 0, lastVideoTime = -1;
+  var trackingFailed = false, fallbackTried = false, sendErrors = 0;
+  var trackingStartedAt = 0, handToastShown = false, readyToastShown = false;
+  var lastResultAt = 0;
+
+  function loadTracking() {
+    if (hands || handsLoading) return;
+    handsLoading = true;
+    var i = 0;
+    (function next() {
+      if (typeof Hands !== 'undefined') { initHands(); return; }
+      if (i >= HANDS_CDNS.length) {
+        handsLoading = false;
+        if (cameraOn) trackingFailover();
+        return;
+      }
+      var base = HANDS_CDNS[i++];
+      var script = document.createElement('script');
+      script.src = base + 'hands.js';
+      script.onload = function () {
+        if (typeof Hands !== 'undefined') { handsBase = base; initHands(); }
+        else next();
+      };
+      script.onerror = next;
+      document.head.appendChild(script);
+    })();
+  }
+  function initHands() {
+    handsLoading = false;
+    if (hands) return;
+    try {
+      hands = new Hands({ locateFile: function (f) { return handsBase + f; } });
+      hands.setOptions({ maxNumHands: 2, modelComplexity: 0,
+                         minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      hands.onResults(onResults);
+      /* wasm/model pehle se garam kar lo, taaki camera khulte hi haath mile */
+      if (hands.initialize) {
+        var ip = hands.initialize();
+        if (ip && ip.catch) ip.catch(function () {
+          if (cameraOn && !trackingReady) trackingFailover();
+        });
+      }
+    } catch (err) {
+      hands = null;
+      if (cameraOn) trackingFailover();
+    }
+  }
+  /* tracking atke/fail ho to chup mat raho: pehle dusra CDN apne aap try karo,
+     phir bhi na ho to saaf status + retry button dikhao */
+  function trackingFailover(force) {
+    if (!cameraOn || trackingFailed) return;
+    if (trackingReady && !force) return;
+    trackingReady = false;
+    if (!fallbackTried) {
+      fallbackTried = true;
+      sendErrors = 0;
+      trackingStartedAt = performance.now();
+      handsBase = (handsBase === HANDS_CDNS[0]) ? HANDS_CDNS[1] : HANDS_CDNS[0];
+      if (hands && hands.close) { try { hands.close(); } catch (e) {} }
+      hands = null; sending = false;
+      toast('Tracking pehle tareeke se nahi aaya — dusre tareeke se try kar rahi hoon...', 4200);
+      refreshStatus();
+      loadTracking();
+    } else {
+      trackingFailed = true;
+      document.getElementById('retryBtn').classList.remove('hidden');
+      toast('Haath tracking load nahi hua — internet check karo, phir "Haath tracking phir try karo" dabao. Tab tak touch se bajao.', 6400);
+      refreshStatus();
+    }
+  }
+  document.getElementById('retryBtn').addEventListener('click', function () {
+    ensureAudio();
+    trackingFailed = false; fallbackTried = false; sendErrors = 0;
+    trackingReady = false; trackingStartedAt = performance.now();
+    handToastShown = false; readyToastShown = false;
+    document.getElementById('retryBtn').classList.add('hidden');
+    if (hands && hands.close) { try { hands.close(); } catch (e) {} }
+    hands = null; sending = false;
+    handsBase = (handsBase === HANDS_CDNS[0]) ? HANDS_CDNS[1] : HANDS_CDNS[0];
+    refreshStatus();
+    toast('Haath tracking phir se load kar rahi hoon...', 3600);
+    loadTracking();
+  });
+  /* watchdog: results hi na aayein to failover; status bhi taaza rakho */
+  setInterval(function () {
+    if (!cameraOn) return;
+    var now = performance.now();
+    if (!trackingReady && !trackingFailed && trackingStartedAt &&
+        now - trackingStartedAt > 12000) {
+      trackingFailover();
+    } else if (trackingReady && lastResultAt && now - lastResultAt > 7000 &&
+               document.visibilityState === 'visible') {
+      trackingFailover(true);   /* results aana band = tracking atak gaya */
+    }
+    refreshStatus();
+  }, 700);
+  /* page khulte hi tracking peeche load karna shuru — camera ka wait nahi,
+     par camera khulne tak tracking taiyaar milne ke chance badh jayenge */
+  setTimeout(loadTracking, 700);
+
+  /* landmark (0..1) -> stage px, video ke cover-crop + mirror ke hisaab se */
+  function lmToPx(lm) {
+    var vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
+    var scale = Math.max(W / vw, H / vh);
+    var dw = vw * scale, dh = vh * scale;
+    var ox = (W - dw) / 2, oy = (H - dh) / 2;
+    return { x: W - (ox + lm.x * dw), y: oy + lm.y * dh };
+  }
+
+  function onResults(res) {
+    var now = performance.now();
+    lastResultAt = now;
+    if (!trackingReady) {
+      trackingReady = true; trackingFailed = false; sendErrors = 0;
+      document.getElementById('retryBtn').classList.add('hidden');
+      if (cameraOn && !readyToastShown) {
+        readyToastShown = true;
+        toast('Tracking taiyaar ✓ — ab haath camera ke saamne lao, haddi-line dikhegi', 4200);
+      }
+      refreshStatus();
+    }
+    var list = (res && res.multiHandLandmarks) || [];
+    if (list.length && cameraOn && !handToastShown) {
+      handToastShown = true;
+      toast('✋ Haath mil gaya ✓ — thumb + ungli milao pin ke liye, ya hari ring wali ungli se string bajao', 4600);
+    }
+    var fresh = list.slice(0, 2).map(function (lms) {
+      return lms.map(lmToPx);
+    });
+    /* do haath hon to pehchan ulat-pulat na ho — purani jagah se mila ke order rakho */
+    if (fresh.length === 2 && targetHands.length === 2) {
+      var keep = dist(fresh[0][0], targetHands[0][0]) + dist(fresh[1][0], targetHands[1][0]);
+      var swap = dist(fresh[0][0], targetHands[1][0]) + dist(fresh[1][0], targetHands[0][0]);
+      if (swap < keep) fresh = [fresh[1], fresh[0]];
+    }
+    targetHands = fresh;
+    if (targetHands.length) lastHandAt = now;
+    processHands(now);
+  }
+
+  /* ---------- pinch = PIN POINT, gap = string ki lambai ----------
+     String SIRF is tareeke se banti hai, aur kisi tareeke se nahi:
+     1. Thumb + index ungli sach-much milao (tight pinch) aur thodi der
+        bina hilaye milaye rakho -> wahin PIN POINT fix ho jata hai.
+        Halka sa paas aana ya haath ghumate hue ungliyan paas pad jana
+        pin NAHI banata — isiliye random strings band.
+     2. Phir thumb-ungli ka GAP jitna badhao, string utni hi badi:
+        ek end pin par, dusra end gap ke hisaab se ungli ke saath.
+        Gap zyada = lambi string = gehra sur, gap kam = uncha sur.
+     3. Gap set karke ruko (ya poora khol do, ya haath hata lo)
+        -> string usi lambai par FIX.
+     4. Phir ek ungli (index) string chhoo / paar kare -> bajegi.   */
+  var PINCH_ON = 0.42;        /* thumb-ungli itne paas = sach-much mile hue */
+  var PINCH_HOLD = 0.58;      /* pin bante waqt isse door hue to cancel */
+  var CONFIRM_MS = 190;       /* itni der milaye rakho, tab pin pakka */
+  var PINCH_STILL_PX = 44;    /* pin bante waqt haath itne se zyada hila to timer phir se */
+  var MIN_STRING_PX = 48;     /* isse chhoti string fix nahi hogi */
+  var STABLE_FIX_MS = 800;    /* gap itni der ruka rahe to fix */
+  var FULL_OPEN_RATIO = 1.25; /* poora khol diya = fix */
+  var MAX_STRINGS = 20;
+
+  function newHandState() {
+    return { mode: 'idle', candidateSince: 0, candidateMid: null, candidateTravel: 0,
+             mid: null, pin: null, end: null, gap: 0, ratio: 9,
+             sThumb: null, sIndex: null,
+             stableGap: 0, stableSince: 0, fullOpenSince: 0, closeSince: 0,
+             openedOnce: false, cooldownUntil: 0 };
+  }
+  var handState = [newHandState(), newHandState()];
+
+  function confirmPinch(st, mid, now) {
+    if (deleteMode) {
+      var hit = nearestString(mid, 52);
+      if (!hit) { var en = nearestEnd(mid, 64); if (en) hit = { s: en.s }; }
+      if (hit) { removeString(hit.s); toast('String hat gayi', 1600); }
+      else toast('String ke upar thumb+ungli milao, tabhi hategi', 2400);
+      st.mode = 'held';   /* kholne par hi phir taiyaar — ek pinch = ek delete */
+      return;
+    }
+    st.mode = 'stretch';
+    st.pin = { x: mid.x, y: mid.y };
+    st.end = { x: mid.x, y: mid.y };
+    st.stableGap = 0; st.stableSince = now;
+    st.fullOpenSince = 0; st.closeSince = 0; st.openedOnce = false;
+    toast('Pin point ban gaya ✓ — ab thumb-ungli ka gap badhao, string badi hogi', 2600);
+  }
+
+  function fixStretch(st, now) {
+    var len = (st.pin && st.end) ? dist(st.pin, st.end) : 0;
+    st.mode = 'cooldown';
+    st.cooldownUntil = now + 400;
+    if (len < MIN_STRING_PX) { st.pin = null; st.end = null; return; }
+    if (strings.length >= MAX_STRINGS) {
+      toast('Bahut strings ho gayi — pehle kuch hatao ya Saaf karo dabao', 3200);
+      st.pin = null; st.end = null;
+      return;
+    }
+    var s = addString(clamp(st.pin.x / W, 0, 1), clamp(st.pin.y / H, 0, 1),
+                      clamp(st.end.x / W, 0, 1), clamp(st.end.y / H, 0, 1));
+    s.handGraceUntil = now + 450;  /* fix hote hi wahi ungli use dobara na bajaye */
+    pluck(s, 0.85, now);
+    toast('String fix ho gayi — ' + noteOf(s).name + ' sur. Ab ek ungli se chhoo ke bajao', 3200);
+    st.pin = null; st.end = null;
+  }
+
+  function cancelStretch(st, now, msg) {
+    st.mode = 'cooldown';
+    st.cooldownUntil = now + 500;
+    st.pin = null; st.end = null;
+    if (msg) toast(msg, 2600);
+  }
+
+  function processHands(now) {
+    for (var h = 0; h < 2; h++) {
+      var st = handState[h];
+      var pts = targetHands[h];
+      if (!pts) {
+        /* haath gaya: banti hui string kaafi badi thi to wahin fix, warna cancel */
+        if (st.mode === 'stretch') fixStretch(st, now);
+        st.mode = 'idle'; st.mid = null; st.pin = null; st.end = null;
+        st.sThumb = null; st.sIndex = null; st.ratio = 9; st.gap = 0;
+        delete fingerPrev['hand' + h + 'i'];
+        continue;
+      }
+      var thumb = pts[4], index = pts[8];
+      var palm = Math.max(24, dist(pts[0], pts[9]));
+      var ratio = dist(thumb, index) / palm;
+      var rawMid = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2 };
+      var prevMid = st.mid;
+      st.mid = st.mid
+        ? { x: lerp(st.mid.x, rawMid.x, 0.55), y: lerp(st.mid.y, rawMid.y, 0.55) }
+        : rawMid;
+      st.sThumb = st.sThumb
+        ? { x: lerp(st.sThumb.x, thumb.x, 0.55), y: lerp(st.sThumb.y, thumb.y, 0.55) }
+        : { x: thumb.x, y: thumb.y };
+      st.sIndex = st.sIndex
+        ? { x: lerp(st.sIndex.x, index.x, 0.55), y: lerp(st.sIndex.y, index.y, 0.55) }
+        : { x: index.x, y: index.y };
+      var mid = st.mid;
+      st.frameMove = prevMid ? dist(mid, prevMid) : 0;
+      st.ratio = ratio;
+      st.gap = dist(st.sThumb, st.sIndex);
+
+      if (st.mode === 'idle') {
+        if (ratio < PINCH_ON && now >= st.cooldownUntil) {
+          st.mode = 'candidate';
+          st.candidateSince = now;
+          st.candidateMid = { x: mid.x, y: mid.y };
+          st.candidateTravel = 0;
+        }
+      } else if (st.mode === 'candidate') {
+        if (ratio > PINCH_HOLD) {
+          st.mode = 'idle';                       /* mila hi nahi tha — kuch nahi bana */
+        } else if (dist(mid, st.candidateMid) > PINCH_STILL_PX ||
+                   (st.candidateTravel += st.frameMove) > 85) {
+          st.candidateSince = now;                /* haath hil raha hai — timer phir se */
+          st.candidateMid = { x: mid.x, y: mid.y };
+          st.candidateTravel = 0;
+        } else if (now - st.candidateSince >= CONFIRM_MS) {
+          confirmPinch(st, mid, now);             /* PIN POINT pakka */
+        }
+      } else if (st.mode === 'stretch') {
+        /* dusra end = pin + (ungli - thumb) : lambai bilkul gap ke barabar,
+           disha thumb se ungli ki taraf. Thumb pin par ruke to end ungli par hi rehta hai. */
+        var vx = st.sIndex.x - st.sThumb.x, vy = st.sIndex.y - st.sThumb.y;
+        st.end = { x: clamp(st.pin.x + vx, 8, W - 8), y: clamp(st.pin.y + vy, 8, H - 8) };
+        var len = dist(st.pin, st.end);
+        if (Math.abs(len - st.stableGap) > 14) { st.stableGap = len; st.stableSince = now; }
+        if (ratio >= FULL_OPEN_RATIO && len >= MIN_STRING_PX) {
+          if (!st.fullOpenSince) st.fullOpenSince = now;
+          else if (now - st.fullOpenSince >= 140) fixStretch(st, now);   /* poora khola = fix */
+        } else {
+          st.fullOpenSince = 0;
+        }
+        if (st.mode === 'stretch' && len >= MIN_STRING_PX &&
+            now - st.stableSince >= STABLE_FIX_MS) {
+          fixStretch(st, now);                   /* gap ruk gaya = fix */
+        }
+        if (st.mode === 'stretch') {
+          if (st.gap > 48) st.openedOnce = true;
+          /* cancel sirf tab, jab gap badha ke wapas band kar diya ho —
+             pin bante hi gap chhota hota hai, us par cancel nahi hoga,
+             user aaram se gap badha sakta hai */
+          if (st.openedOnce && st.gap < 30) {
+            if (!st.closeSince) st.closeSince = now;
+            else if (now - st.closeSince >= 320) {
+              cancelStretch(st, now, 'Pin cancel — nayi string ke liye phir thumb+ungli milao');
+            }
+          } else {
+            st.closeSince = 0;
+          }
+        }
+      } else if (st.mode === 'held') {
+        if (ratio > 0.82) st.mode = 'idle';       /* khola, tabhi agli baar taiyaar */
+      } else if (st.mode === 'cooldown') {
+        if (now >= st.cooldownUntil) st.mode = 'idle';
+      }
+
+      /* bajana: SIRF ek ungli (index). Pinch/string banate waqt nahi bajega,
+         baaki thumb kitna bhi paas ho, ek ungli string ke paas aate hi bajegi —
+         pehle thumb-door wali shart hi bajna rok rahi thi, wo hata di. */
+      var canPluck = (st.mode === 'idle' || st.mode === 'cooldown') && !deleteMode;
+      if (canPluck) handFingerPluck(h, index, now);
+      else fingerPrev['hand' + h + 'i'] = index;
+    }
+    refreshStatus();
+  }
+
+  /* ---------- drawing ---------- */
+  function drawString(s, now, highlight) {
+    var q = px(s), a = q.a, b = q.b;
+    var note = noteOf(s);
+    var col = colorFor(note.t);
+    var age = (now - s.vibAt) / 1000;
+    var amp = s.vibAmp * Math.exp(-age * 2.6);
+    if (age > 2.2) amp = 0;
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    var nx = -dy / len, ny = dx / len;
+    var born = clamp((now - s.born) / 260, 0, 1);
+
+    function path(width, style) {
+      ctx.beginPath();
+      var SEG = 26;
+      for (var i = 0; i <= SEG; i++) {
+        var u = i / SEG;
+        var off = Math.sin(Math.PI * u) * amp * Math.sin(now / 16);
+        var x = a.x + dx * u + nx * off, y = a.y + dy * u + ny * off;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.lineWidth = width; ctx.strokeStyle = style;
+      ctx.lineCap = 'round'; ctx.stroke();
+    }
+    ctx.globalAlpha = born;
+    path(highlight ? 13 : 10, hexA(col, 0.20));       /* glow */
+    path(highlight ? 5.5 : 4, hexA(col, 0.95));       /* taar */
+    path(1.6, 'rgba(255,255,255,.9)');                /* chamak */
+    /* ends */
+    [a, b].forEach(function (p) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, highlight ? 11 : 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#10142c'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (amp > 1.2 || highlight) {
+      label((a.x + b.x) / 2, (a.y + b.y) / 2 - 20, note.name, col);
+    }
+  }
+  function hexA(hex, alpha) {
+    var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+  function label(x, y, text, col) {
+    ctx.font = '800 15px system-ui, sans-serif';
+    var w = ctx.measureText(text).width + 20;
+    x = clamp(x, w / 2 + 4, W - w / 2 - 4);
+    y = clamp(y, 64, H - 130);
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 15, w, 30, 15);
+    else ctx.rect(x - w / 2, y - 15, w, 30);
+    ctx.fillStyle = 'rgba(8,10,22,.85)'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = col || 'rgba(255,255,255,.4)'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 1);
+  }
+
+  function drawPreview(a, b, suffix) {
+    var lenNorm = dist(a, b) / Math.max(1, Math.min(W, H));
+    var note = noteForLength(lenNorm);
+    var col = colorFor(note.t);
+    ctx.save();
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+    ctx.lineWidth = 4; ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(a.x, a.y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    /* dusra end (ungli wala) */
+    ctx.beginPath(); ctx.arc(b.x, b.y, 11, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    label((a.x + b.x) / 2, (a.y + b.y) / 2 - 26,
+          note.name + ' · ' + suffix, col);
+  }
+
+  /* PIN POINT: saaf dikhne wala pin — yahin se string shuru hoti hai */
+  function drawPin(p, fixProg) {
+    ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,176,58,.28)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffb03a'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#2a1503'; ctx.fill();
+    /* pin ki nok */
+    ctx.beginPath(); ctx.moveTo(p.x, p.y + 12); ctx.lineTo(p.x, p.y + 24);
+    ctx.lineWidth = 3.5; ctx.strokeStyle = '#ffb03a'; ctx.lineCap = 'round'; ctx.stroke();
+    if (fixProg > 0) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 21, -Math.PI / 2, -Math.PI / 2 + fixProg * Math.PI * 2);
+      ctx.lineWidth = 4.5; ctx.strokeStyle = '#3ddc84'; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    label(p.x, p.y - 38, 'PIN POINT', '#ffb03a');
+  }
+
+  /* haath ki haddi-line (skeleton): 21 points ko jodne wali lines */
+  var HAND_BONES = [
+    [0,1],[1,2],[2,3],[3,4],          /* thumb */
+    [0,5],[5,6],[6,7],[7,8],          /* index */
+    [5,9],[9,10],[10,11],[11,12],     /* middle */
+    [9,13],[13,14],[14,15],[15,16],   /* ring */
+    [13,17],[17,18],[18,19],[19,20],  /* chhoti ungli */
+    [0,17]                            /* hatheli */
+  ];
+  function drawHand(pts, st, now) {
+    /* pehle haddi-lines — isse saaf dikhega ki haath track ho raha hai */
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    HAND_BONES.forEach(function (b) {
+      var a = pts[b[0]], c = pts[b[1]];
+      if (!a || !c) return;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y);
+      ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(55,213,242,.20)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y);
+      ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(120,230,255,.92)'; ctx.stroke();
+    });
+    /* joints ke dots — thumb aur index bade sunehre, baaki safed */
+    var tips = [4, 8, 12, 16, 20];
+    pts.forEach(function (p, i) {
+      var isTip = tips.indexOf(i) >= 0;
+      var main = (i === 4 || i === 8);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, main ? 8.5 : (isTip ? 5.5 : 4), 0, Math.PI * 2);
+      ctx.fillStyle = main ? 'rgba(255,198,92,.98)' : 'rgba(255,255,255,.92)';
+      ctx.fill();
+      ctx.lineWidth = main ? 2.5 : 1.5;
+      ctx.strokeStyle = main ? '#fff' : 'rgba(55,213,242,.9)';
+      ctx.stroke();
+    });
+    /* bajane wali ek ungli (index) par hari ring — jab ring hari hai,
+       ye ungli string ke paas le jaate hi bajegi */
+    if (pts[8] && st && (st.mode === 'idle' || st.mode === 'cooldown')) {
+      var pulse = 15 + Math.sin(now / 220) * 2.5;
+      ctx.beginPath(); ctx.arc(pts[8].x, pts[8].y, pulse, 0, Math.PI * 2);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(61,220,132,.95)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(pts[8].x, pts[8].y, pulse + 6, 0, Math.PI * 2);
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(61,220,132,.35)'; ctx.stroke();
+    }
+    if (!st || !st.mid) return;
+    var mid = st.mid;
+    if (st.mode === 'candidate') {
+      /* pin ban raha hai — ring poora hote hi pin fix */
+      var prog = clamp((now - st.candidateSince) / CONFIRM_MS, 0, 1);
+      ctx.beginPath(); ctx.arc(mid.x, mid.y, 27, 0, Math.PI * 2);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,198,92,.35)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(mid.x, mid.y, 27, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+      ctx.lineWidth = 5.5; ctx.strokeStyle = '#ffc65c'; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(mid.x, mid.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffc65c'; ctx.fill();
+      label(mid.x, mid.y - 48, 'Milaye rakho — pin ban raha hai', '#ffc65c');
+    } else if (st.mode === 'stretch' && st.pin) {
+      /* thumb-ungli ke beech ka gap halki dotted line se dikhao */
+      if (st.sThumb && st.sIndex && st.gap > 24) {
+        ctx.save();
+        ctx.setLineDash([3, 6]);
+        ctx.beginPath(); ctx.moveTo(st.sThumb.x, st.sThumb.y); ctx.lineTo(st.sIndex.x, st.sIndex.y);
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.stroke();
+        ctx.restore();
+      }
+      var len = st.end ? dist(st.pin, st.end) : 0;
+      var fixProg = len >= MIN_STRING_PX
+        ? clamp((now - st.stableSince) / STABLE_FIX_MS, 0, 1) : 0;
+      drawPin(st.pin, fixProg);
+    } else if (st.mode === 'held') {
+      ctx.beginPath(); ctx.arc(mid.x, mid.y, 24, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(214,58,78,.25)'; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#ff5c72'; ctx.stroke();
+      label(mid.x, mid.y - 44, 'Khol do, phir agli', '#ff5c72');
+    } else if (st.ratio !== undefined && st.ratio < 0.55) {
+      /* pinch ke paas aa rahe ho — halka ishara, abhi kuch bana nahi */
+      ctx.save();
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.arc(mid.x, mid.y, 21, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,198,92,.55)'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function draggingBody() {
+    if (touch && touch.mode === 'body' && touch.moved) return touch.cur || null;
+    return null;
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    ctx.clearRect(0, 0, W, H);
+
+    /* hatao zone, jab string ghaseet rahe ho */
+    var dragP = draggingBody();
+    if (dragP) {
+      var hot = inTrash(dragP);
+      var zy = trashZoneY();
+      ctx.fillStyle = hot ? 'rgba(214,58,78,.5)' : 'rgba(214,58,78,.22)';
+      ctx.fillRect(0, zy, W, H - zy);
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd9de';
+      ctx.fillText(hot ? 'Chhodo — string hat jayegi' : 'Hatana hai to yahan laake chhodo', W / 2, zy + 26);
+    }
+
+    /* strings */
+    var grabbed = {};
+    if (touch && touch.s) grabbed[touch.s.id] = true;
+    strings.forEach(function (s) { drawString(s, now, !!grabbed[s.id]); });
+
+    /* banti hui string ka preview: pin point se gap ke dusre end tak */
+    if (touch && touch.mode === 'draw') {
+      drawPreview(touch.a, touch.b, dist(touch.a, touch.b) > 44 ? 'chhodo = fix' : 'aur kheecho');
+    }
+    handState.forEach(function (st) {
+      if (st.mode === 'stretch' && st.pin && st.end && dist(st.pin, st.end) >= 14) {
+        drawPreview(st.pin, st.end,
+          dist(st.pin, st.end) >= MIN_STRING_PX ? 'ruko = fix' : 'gap badhao');
+      }
+    });
+
+    /* haath smooth karke dikhao */
+    if (cameraOn) {
+      while (displayHands.length > targetHands.length) displayHands.pop();
+      targetHands.forEach(function (pts, h) {
+        if (!displayHands[h]) {
+          displayHands[h] = pts.map(function (p) { return { x: p.x, y: p.y }; });
+        } else {
+          pts.forEach(function (p, i) {
+            displayHands[h][i].x = lerp(displayHands[h][i].x, p.x, 0.55);
+            displayHands[h][i].y = lerp(displayHands[h][i].y, p.y, 0.55);
+          });
+        }
+      });
+      if (now - lastHandAt > 600) displayHands = [];
+      displayHands.forEach(function (pts, h) { drawHand(pts, handState[h], now); });
+
+      /* tracking ko frame bhejo: ek time par ek hi, zyada se zyada ~20 fps,
+         aur wahi purana frame dobara nahi — phone par smooth chalega */
+      if (hands && !trackingFailed && video.readyState >= 2 && !sending &&
+          now - lastSendAt >= 50 && video.currentTime !== lastVideoTime) {
+        sending = true; sendStartedAt = now; lastSendAt = now;
+        lastVideoTime = video.currentTime;
+        var sentHands = hands;
+        sentHands.send({ image: video }).then(
+          function () { if (hands === sentHands) sending = false; },
+          function () {
+            if (hands !== sentHands) return;
+            sending = false;
+            if (!trackingReady && ++sendErrors >= 3) trackingFailover();
+          }
+        );
+      } else if (sending && now - sendStartedAt > 3500) {
+        sending = false;   /* atka hua frame chhodo */
+        if (!trackingReady && ++sendErrors >= 3) trackingFailover();
+      }
+    }
+  }
+  requestAnimationFrame(frame);
+  refreshStatus();
+  updateCount();
+})();
+</script>
+</body>
+</html>
